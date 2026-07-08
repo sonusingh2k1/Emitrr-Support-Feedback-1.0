@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -174,28 +173,6 @@
     font-size: 13px;
     margin-top: 10px;
   }
-  input[type="email"] {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px solid #d9d9d9;
-    font-family: inherit;
-    font-size: 14px;
-  }
-  #signed-in-as {
-    margin-top: 10px;
-    font-size: 13px;
-    color: #1a7a3c;
-    font-weight: 600;
-  }
-  #email-error-msg {
-    display: none;
-    text-align: center;
-    color: #d64545;
-    font-size: 13px;
-    margin-top: 10px;
-  }
   #thank-you-state {
     display: none;
     text-align: center;
@@ -291,13 +268,6 @@
       </div>
     </div>
 
-    <div class="field" id="email-field" style="display:none;">
-      <div id="manual-email-fallback" style="display:none;">
-        <label class="field-label">Your email <span class="required">*</span></label>
-        <input type="email" id="email" name="email" placeholder="you@example.com" required>
-      </div>
-    </div>
-
     <div class="field" id="reason-field" style="display:none;">
       <label class="field-label">What was the reason for your rating? <span class="optional">(optional)</span></label>
       <textarea id="reason" name="reason" placeholder="Tell us more about your experience"></textarea>
@@ -306,7 +276,6 @@
     <button type="submit" id="submit-btn" style="display:none;">Submit feedback <span class="arrow-circle">&rarr;</span></button>
     <button type="button" id="submit-rating-btn" style="display:none;">Submit Rating <span class="arrow-circle">&rarr;</span></button>
     <p id="error-msg">Please select a rating from 1 to 10.</p>
-    <p id="email-error-msg">Please enter a valid email address.</p>
     <p id="confirm-msg">Thanks for your feedback!</p>
   </form>
 
@@ -325,27 +294,6 @@
 </div>
 
 <script>
-  // ---- Email auto-capture from the personalized link ----
-  // Expects the link to be sent like: https://your-domain.com/?email=customer@example.com
-  let verifiedEmail = null;
-
-  function isValidEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-  }
-
-  window.onload = function() {
-    const params = new URLSearchParams(window.location.search);
-    const emailFromLink = params.get('email');
-
-    if (emailFromLink && isValidEmail(emailFromLink)) {
-      verifiedEmail = decodeURIComponent(emailFromLink);
-      // Email came from the link itself — no need to show anything, just proceed silently
-      document.getElementById('email-field').style.display = 'none';
-    } else {
-      console.warn('No valid email found in the link (expected ?email=...). Falling back to manual entry.');
-      document.getElementById('manual-email-fallback').style.display = 'block';
-    }
-  };
 
   // ---- Build the 1-10 rating boxes with a red -> yellow -> green gradient ----
   const RED = [231, 76, 60];
@@ -385,8 +333,6 @@
     scriptUrl: 'https://script.google.com/macros/s/AKfycbzRf-VBdg4LPv2ptCDewGIKh77vrg-zgnm0EeaPq2SmmXWf7bvTbjfftb6o2kwixW7niQ/exec'
   };
 
-  let currentSubmissionEmail = null;
-
   function logToSheet(payload) {
     if (!SHEET_CONFIG.scriptUrl || SHEET_CONFIG.scriptUrl.indexOf('PASTE_') === 0) {
       console.warn('Sheet logging skipped: SHEET_CONFIG.scriptUrl is not set.');
@@ -419,17 +365,12 @@
       document.querySelectorAll('.rating-box').forEach(b => b.classList.remove('selected'));
       box.classList.add('selected');
 
-      const emailField = document.getElementById('email-field');
       const reasonField = document.getElementById('reason-field');
       const submitBtn = document.getElementById('submit-btn');
       const submitRatingBtn = document.getElementById('submit-rating-btn');
       const errorMsg = document.getElementById('error-msg');
       errorMsg.style.display = 'none';
-      document.getElementById('email-error-msg').style.display = 'none';
       document.getElementById('confirm-msg').style.display = 'none';
-
-      // Only show the email field if we didn't already get one from the link
-      emailField.style.display = verifiedEmail ? 'none' : 'block';
 
       if (selectedScore >= REDIRECT_CONFIG.highScoreMin) {
         // High score: hide reason/feedback-submit, show a dedicated "Submit Rating" button
@@ -447,24 +388,8 @@
   }
 
   document.getElementById('submit-rating-btn').addEventListener('click', function() {
-    const emailErrorMsg = document.getElementById('email-error-msg');
-
-    if (!verifiedEmail) {
-      const manualEmail = document.getElementById('email').value.trim();
-      if (!isValidEmail(manualEmail)) {
-        emailErrorMsg.textContent = 'Please enter a valid email address.';
-        emailErrorMsg.style.display = 'block';
-        return;
-      }
-      verifiedEmail = manualEmail;
-    }
-    emailErrorMsg.style.display = 'none';
-
-    currentSubmissionEmail = verifiedEmail;
-
     logToSheet({
       date: formattedDate(),
-      email: verifiedEmail,
       rating: selectedScore,
       reason: '',
       g2Clicked: 'No'
@@ -478,17 +403,14 @@
     document.getElementById('g2-inline-state').style.display = 'block';
   });
 
-  // When the user actually clicks through to leave a G2 review, mark it as Yes in the sheet
+  // When the user clicks through to leave a G2 review, mark it as Yes in the sheet
   document.getElementById('g2-review-btn').addEventListener('click', function() {
-    if (currentSubmissionEmail) {
-      logToSheet({ email: currentSubmissionEmail, updateG2: 'Yes' });
-    }
+    logToSheet({ rating: selectedScore, updateG2: 'Yes' });
   });
 
   document.getElementById('feedback-form').addEventListener('submit', function(e) {
     e.preventDefault();
     const errorMsg = document.getElementById('error-msg');
-    const emailErrorMsg = document.getElementById('email-error-msg');
     const confirmMsg = document.getElementById('confirm-msg');
 
     if (selectedScore === null) {
@@ -497,25 +419,12 @@
       return;
     }
 
-    if (!verifiedEmail) {
-      const manualEmail = document.getElementById('email').value.trim();
-      if (!isValidEmail(manualEmail)) {
-        emailErrorMsg.textContent = 'Please enter a valid email address.';
-        emailErrorMsg.style.display = 'block';
-        return;
-      }
-      verifiedEmail = manualEmail;
-    }
-
     errorMsg.style.display = 'none';
-    emailErrorMsg.style.display = 'none';
-    currentSubmissionEmail = verifiedEmail;
 
     const reason = document.getElementById('reason').value.trim();
 
     logToSheet({
       date: formattedDate(),
-      email: verifiedEmail,
       rating: selectedScore,
       reason: reason,
       g2Clicked: 'No'
